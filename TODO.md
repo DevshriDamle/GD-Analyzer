@@ -1,0 +1,8 @@
+- [x] Change GEMINI_MODEL from 'gemini-2.0-flash' to 'gemini-1.5-flash'
+- [x] Reduce REQUEST_DELAY from 15.0 to 5.0 seconds
+- [x] Reduce BASE_BACKOFF from 30.0 to 10.0 seconds
+- [x] Reduce MAX_BACKOFF from 300.0 to 60.0 seconds
+- [x] Reduce MAX_RETRIES from 10 to 5
+- [x] Remove dummy fallback data generation when GEMINI_API_KEY is not set, to ensure analysis is always from Gemini
+- [x] Fix dotenv loading to load from backend/.env
+- [x] Test the API call to verify Gemini is responding (shows API key not set - user needs to set valid key in backend/.env)

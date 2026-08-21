@@ -1,0 +1,26 @@
+# Python virtual environment
+.venv/
+venv/
+.venv_broken_old_laptop/
+
+# Model caches (downloaded on first run)
+models/vosk-model-small-en-us-0.15
+.cache/
+huggingface/
+
+# Environment variables
+.env
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Node
+node_modules/
+dist/
+build/
+
+# App files
+backend/uploads/
+backend/reports/
+backend/models/

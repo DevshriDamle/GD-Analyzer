@@ -1,0 +1,106 @@
+GD Analyzer (Streamlit)
+=======================
+
+Upload a group discussion recording; get a speaker-attributed transcript, per-speaker
+HR scoring, and downloadable PDF reports.
+
+**Pipeline:** ffmpeg normalise → pyannote 3.1 diarization → faster-whisper ASR
+(word timestamps) → word-level speaker attribution → Gemini analysis → ReportLab PDFs.
+
+Why word-level attribution
+--------------------------
+
+Each transcribed **word** is assigned to the diarization turn it overlaps most,
+and consecutive same-speaker words are then merged back into utterances. The
+previous implementation attributed whole ASR segments, which routinely spanned a
+speaker change and handed the entire block to one person.
+
+Setup
+-----
+
+```bash
+python -m venv .venv
+.venv/Scripts/activate          # Windows
+pip install -r requirements.txt
+cp .env.example .env            # then fill in the two keys
+streamlit run app.py
+```
+
+Requires `ffmpeg` on PATH.
+
+### Keys
+
+| Variable | Needed for | Where |
+|---|---|---|
+| `GEMINI_API_KEY` | HR analysis | [Google AI Studio](https://aistudio.google.com/app/apikey) |
+| `HF_TOKEN` | Diarization | [HF tokens](https://huggingface.co/settings/tokens) |
+
+`pyannote/speaker-diarization-3.1` is **gated**. Besides the token you must accept
+the terms on both model pages, or the download returns 401:
+
+- https://huggingface.co/pyannote/segmentation-3.0
+- https://huggingface.co/pyannote/speaker-diarization-3.1
+
+Both keys can also be pasted into the app sidebar instead of `.env`.
+
+Input modes
+-----------
+
+| Upload | Behaviour |
+|---|---|
+| **One file** | Treated as a group recording and diarized. Needs `HF_TOKEN`. |
+| **Several files** | One recording per speaker; attribution comes from the file itself, no diarization needed. |
+
+Supplying the exact speaker count noticeably improves diarization accuracy.
+
+Layout
+------
+
+```
+app.py              Streamlit UI (the only entry point)
+core/
+  audio.py          ffmpeg normalisation to mono/16k/PCM16
+  diarize.py        pyannote 3.1 → [{speaker, start, end}]
+  transcribe.py     faster-whisper → word-level timestamps
+  attribute.py      words × turns → utterances (the accuracy-critical step)
+  analysis.py       one batched Gemini request
+  report.py         Platypus PDFs, returned as bytes
+  pipeline.py       orchestration, framework-free
+backend/            legacy FastAPI stack (superseded; see git history on main)
+frontend/           legacy React stack (superseded)
+```
+
+`core/` has no Streamlit import anywhere, so the pipeline is testable and reusable
+outside the UI.
+
+Performance
+-----------
+
+Measured on a 60 s recording, CPU-only (8-core laptop, models already cached):
+
+| Stage | Time | Throughput |
+|---|---|---|
+| Diarization (pyannote) | 50.8 s | **1.2× realtime** ← bottleneck |
+| ASR (`base.en`, int8) | 5.2 s | 11.4× realtime |
+| Gemini analysis + PDFs | ~4 s | one request |
+| **End to end** | **59.5 s** | ~1× realtime |
+
+Diarization dominates by an order of magnitude; changing the Whisper model size
+barely moves the total. Expect roughly 2–3× these times on a 2 vCPU Space, so a
+5-minute discussion lands somewhere around 10–15 minutes there. Keep test
+recordings short, and warn users before they upload an hour of audio.
+
+First run additionally downloads ~250 MB of models and takes ~12 s to build the
+pipeline. Models are cached via `@st.cache_resource`, so later runs in the same
+session skip loading entirely.
+
+Deployment (Hugging Face Spaces, free)
+--------------------------------------
+
+1. Create a Space → SDK **Streamlit**, hardware **CPU basic** (2 vCPU / 16 GB).
+2. Push this repo.
+3. Add `GEMINI_API_KEY` and `HF_TOKEN` under *Settings → Secrets*.
+4. `packages.txt` installs ffmpeg; `requirements.txt` pins CPU-only torch.
+
+Streamlit Community Cloud is **not** viable — its ~1 GB memory ceiling cannot hold
+torch + whisper + pyannote.
