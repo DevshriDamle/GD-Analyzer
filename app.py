@@ -2,6 +2,7 @@
 
 Replaces the React + FastAPI pair. All processing runs in-process through
 core.pipeline; there is no HTTP layer, no CORS, and no upload directory.
+Presentation lives in `ui.py`; this file is the screen sequence.
 """
 
 import os
@@ -12,18 +13,24 @@ import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
 
+import ui
 from core import diarize, pipeline, transcribe
 from core.analysis import AnalysisError
 from core.diarize import DiarizationAuthError
 
 load_dotenv()
 
-st.set_page_config(page_title='GD Analyzer', page_icon='🎙️', layout='wide')
+st.set_page_config(
+    page_title='GD Analyzer',
+    page_icon='🎙️',
+    layout='wide',
+    initial_sidebar_state='expanded',
+)
 
-SPEAKER_COLORS = ['#2563eb', '#10b981', '#f59e0b', '#8b5cf6',
-                  '#ef4444', '#06b6d4', '#ec4899', '#84cc16']
 SCORE_KEYS = ['relevance', 'contribution', 'clarity',
               'teamwork', 'leadership', 'domain_depth']
+
+ui.inject_css()
 
 
 @st.cache_resource(show_spinner=False)
@@ -36,57 +43,75 @@ def get_diarizer(hf_token: str):
     return diarize.load_pipeline(hf_token)
 
 
-def speaker_color(speaker: str, speakers: list) -> str:
-    try:
-        return SPEAKER_COLORS[speakers.index(speaker) % len(SPEAKER_COLORS)]
-    except ValueError:
-        return '#94a3b8'
+def fmt_duration(seconds: float) -> str:
+    m, s = divmod(int(round(seconds)), 60)
+    return f'{m}m {s:02d}s' if m else f'{s}s'
 
 
 # ---------------------------------------------------------------- sidebar
 
 with st.sidebar:
-    st.header('Configuration')
+    st.markdown('#### Configuration')
 
-    gemini_key = st.text_input(
-        'Gemini API key',
-        value=os.getenv('GEMINI_API_KEY', ''),
-        type='password',
-        help='Free key from Google AI Studio. Read from .env if set.',
-    )
-    hf_token = st.text_input(
-        'Hugging Face token',
-        value=os.getenv('HF_TOKEN', ''),
-        type='password',
-        help='Needed for pyannote diarization. You must also accept the terms for '
-             'pyannote/segmentation-3.0 and pyannote/speaker-diarization-3.1.',
-    )
+    with st.expander('Credentials', expanded=False):
+        gemini_key = st.text_input(
+            'Gemini API key',
+            value=os.getenv('GEMINI_API_KEY', ''),
+            type='password',
+            help='Free key from Google AI Studio. Read from .env if set.',
+        )
+        hf_token = st.text_input(
+            'Hugging Face token',
+            value=os.getenv('HF_TOKEN', ''),
+            type='password',
+            help='Needed for pyannote diarization. You must also accept the terms '
+                 'for pyannote/segmentation-3.0, speaker-diarization-3.1 and '
+                 'speaker-diarization-community-1.',
+        )
+
+    loaded = []
+    if os.getenv('GEMINI_API_KEY'):
+        loaded.append('Gemini')
+    if os.getenv('HF_TOKEN'):
+        loaded.append('Hugging Face')
+    if loaded:
+        st.caption('Loaded from .env: ' + ', '.join(loaded))
 
     st.divider()
+    st.markdown('###### Transcription')
     model_size = st.selectbox(
         'Whisper model', ['tiny.en', 'base.en', 'small.en', 'medium.en'],
         index=1,
         help='Larger is more accurate and slower. base.en is a good CPU default.',
     )
-    compute_type = st.selectbox('Compute type', ['int8', 'int8_float32', 'float32'], index=0)
+    compute_type = st.selectbox(
+        'Compute type', ['int8', 'int8_float32', 'float32'], index=0,
+        help='int8 is fastest on CPU and the quality cost is small.',
+    )
 
     st.divider()
-    run_analysis = st.checkbox('Run Gemini analysis', value=True,
-                               help='Uncheck to only transcribe and diarize.')
+    run_analysis = st.checkbox(
+        'Run Gemini analysis', value=True,
+        help='Uncheck to only transcribe and diarize — no scoring, no PDFs.')
 
     st.caption('Models are cached after first load. The first run downloads '
-               'them and will be slow.')
+               'roughly 250 MB and will be slow.')
 
 
 # ---------------------------------------------------------------- input
 
-st.title('🎙️ GD Analyzer')
-st.caption('Upload a group discussion, get speaker-attributed transcripts and HR reports.')
+ui.hero(
+    'GD Analyzer',
+    'Upload a group discussion and get a speaker-attributed transcript, '
+    'per-speaker HR scoring, and downloadable PDF reports.',
+    eyebrow='Speech analytics',
+)
 
-col_left, col_right = st.columns([2, 1])
+col_left, col_right = st.columns([2, 1], gap='large')
 
 with col_left:
-    topic = st.text_input('Discussion topic', value='Effects of Social Media on Youth')
+    topic = st.text_input('Discussion topic',
+                          value='Effects of Social Media on Youth')
     uploaded = st.file_uploader(
         'Audio files',
         type=['wav', 'mp3', 'm4a', 'ogg', 'flac', 'webm', 'mp4'],
@@ -102,13 +127,15 @@ with col_right:
         disabled=not known_count,
         help='Supplying the exact count measurably improves diarization accuracy.',
     )
+    if uploaded:
+        if len(uploaded) == 1:
+            st.info('**Single recording** — diarization will separate speakers.')
+        else:
+            st.info(f'**{len(uploaded)} files** — one speaker per file, '
+                    'no diarization needed.')
 
-if uploaded:
-    mode = ('Single recording → diarization' if len(uploaded) == 1
-            else f'{len(uploaded)} files → one speaker per file')
-    st.info(f'**Mode:** {mode}')
-
-start = st.button('Analyze', type='primary', disabled=not uploaded, use_container_width=True)
+start = st.button('Analyze discussion', type='primary',
+                  disabled=not uploaded, width='stretch')
 
 
 # ---------------------------------------------------------------- run
@@ -122,7 +149,8 @@ if start:
                  'per speaker instead.')
         st.stop()
     if run_analysis and not gemini_key:
-        st.error('Add a Gemini API key in the sidebar, or uncheck "Run Gemini analysis".')
+        st.error('Add a Gemini API key in the sidebar, or uncheck '
+                 '"Run Gemini analysis".')
         st.stop()
 
     work_dir = tempfile.mkdtemp(prefix='gd_')
@@ -181,94 +209,141 @@ result = st.session_state.get('result')
 if result:
     speakers = result['speakers']
     quality = result['attribution_quality']
+    cmap = ui.speaker_colors(speakers)
+
+    total_words = quality['total_words']
+    unattributed = quality['unattributed_words']
+    miss_pct = (unattributed / total_words * 100) if total_words else 0.0
 
     st.divider()
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric('Speakers', len(speakers))
-    m2.metric('Duration', f"{result['duration_sec']:.0f}s")
-    m3.metric('Words', quality['total_words'])
-    m4.metric('Unattributed', f"{quality['unattributed_words']}",
-              help='Words whose timing matched no speaker turn. A high number '
-                   'means ASR and diarization disagree.')
+    ui.kpi_row([
+        {'label': 'Speakers', 'value': len(speakers)},
+        {'label': 'Duration', 'value': fmt_duration(result['duration_sec'])},
+        {'label': 'Words', 'value': f'{total_words:,}'},
+        {'label': 'Unattributed',
+         'value': unattributed,
+         'sub': f'{miss_pct:.1f}% of words',
+         # Attribution quality is the one number that says whether to trust the
+         # rest of the page, so it is toned rather than left neutral.
+         'tone': 'good' if unattributed == 0 else
+                 ('warn' if miss_pct < 2 else 'bad')},
+    ])
 
     tab_overview, tab_transcript, tab_speakers, tab_downloads = st.tabs(
-        ['Overview', 'Transcript', 'Speakers', 'Downloads'])
+        ['Overview', 'Transcript', 'Speakers', 'Reports'])
 
     # ---- overview
     with tab_overview:
-        times = result['speaking_times']
-        st.subheader('Speaking time')
-        st.bar_chart(pd.DataFrame(
-            {'seconds': [times.get(s, 0.0) for s in speakers]}, index=speakers))
-
-        st.subheader('Speaker timeline')
-        timeline = pd.DataFrame([
-            {'Speaker': t['speaker'], 'Start': t['start'], 'End': t['end']}
-            for t in result['turns']
-        ])
-        if not timeline.empty:
-            import altair as alt
-            chart = alt.Chart(timeline).mark_bar(height=18).encode(
-                x=alt.X('Start:Q', title='Seconds'),
-                x2='End:Q',
-                y=alt.Y('Speaker:N', title=None, sort=speakers),
-                color=alt.Color('Speaker:N',
-                                scale=alt.Scale(domain=speakers,
-                                                range=SPEAKER_COLORS[:len(speakers)]),
-                                legend=None),
-                tooltip=['Speaker', 'Start', 'End'],
-            ).properties(height=max(120, 34 * len(speakers)))
-            st.altair_chart(chart, use_container_width=True)
-
         analysis = result.get('analysis')
+
         if analysis:
             group = analysis['group']
-            st.subheader('Group analysis')
-            g1, g2 = st.columns(2)
-            g1.metric('Collaboration score', f"{group.get('collaboration_score', '—')}/10")
-            g2.metric('Most active', group.get('most_active', '—'))
-            st.write(f"**Discussion flow:** {group.get('discussion_flow', '—')}")
-            st.write(group.get('summary', ''))
+            ui.section('Collaboration', 'How the group performed as a unit.')
+            h1, h2 = st.columns([1, 2], gap='large')
+            with h1:
+                ui.hero_figure(group.get('collaboration_score', '—'), '/ 10')
+                st.caption('Collaboration score')
+            with h2:
+                st.markdown(
+                    ui.prose_card('Summary', group.get('summary', '')),
+                    unsafe_allow_html=True,
+                )
 
-            c1, c2 = st.columns(2)
-            with c1:
-                st.write('**Key themes**')
-                for t in group.get('key_themes', []):
-                    st.write(f'- {t}')
-                st.write('**Leadership**')
-                for lead in group.get('leadership', []):
-                    st.write(f"- **{lead.get('speaker')}**: "
-                             f"{', '.join(lead.get('evidence', []))}")
-            with c2:
-                st.write('**HR recommendations**')
-                for r in group.get('hr_recommendations', []):
-                    st.write(f'- {r}')
-                st.write('**Conflicts**')
-                for c in group.get('conflicts', []) or ['None identified']:
-                    st.write(f'- {c}')
+        ui.section('Speaking time', 'Total time each speaker held the floor.')
+        st.altair_chart(
+            ui.speaking_time_chart(speakers, result['speaking_times']),
+            width='stretch', theme=None,
+        )
 
-            st.subheader('Scores by speaker')
-            st.bar_chart(pd.DataFrame(
-                [[a.get('scores', {}).get(k, 0) for k in SCORE_KEYS]
-                 for a in analysis['individuals']],
-                index=[a['speaker'] for a in analysis['individuals']],
-                columns=SCORE_KEYS,
-            ))
+        ui.section('Speaker timeline', 'Each bar is one uninterrupted turn.')
+        timeline = ui.timeline_chart(result['turns'], speakers)
+        if timeline is not None:
+            st.altair_chart(timeline, width='stretch', theme=None)
+        else:
+            st.caption('No turns to plot.')
+
+        if analysis:
+            group = analysis['group']
+            ui.section('Scores by speaker',
+                       'Gemini rating on six dimensions, 0–10.')
+            heat = ui.scores_heatmap(analysis['individuals'], SCORE_KEYS)
+            if heat is not None:
+                st.altair_chart(heat, width='stretch', theme=None)
+                with st.expander('View as table'):
+                    st.dataframe(
+                        pd.DataFrame(
+                            [[a.get('scores', {}).get(k, 0) for k in SCORE_KEYS]
+                             for a in analysis['individuals']],
+                            index=[a['speaker'] for a in analysis['individuals']],
+                            columns=[k.replace('_', ' ').title()
+                                     for k in SCORE_KEYS],
+                        ),
+                        width='stretch',
+                    )
+
+            ui.section('Group findings')
+            g1, g2 = st.columns(2, gap='medium')
+            with g1:
+                st.markdown(ui.card('Key themes', group.get('key_themes', [])),
+                            unsafe_allow_html=True)
+                st.markdown(
+                    ui.card('Leadership', [
+                        str(lead.get('speaker')) + ' — '
+                        + ', '.join(lead.get('evidence', []))
+                        for lead in group.get('leadership', [])
+                    ]),
+                    unsafe_allow_html=True,
+                )
+            with g2:
+                st.markdown(
+                    ui.card('HR recommendations',
+                            group.get('hr_recommendations', [])),
+                    unsafe_allow_html=True,
+                )
+                st.markdown(
+                    ui.card('Conflicts', group.get('conflicts', []) or []),
+                    unsafe_allow_html=True,
+                )
+            st.markdown(
+                ui.prose_card('Discussion flow',
+                              group.get('discussion_flow', '')),
+                unsafe_allow_html=True,
+            )
+        else:
+            st.info('Gemini analysis was not run, so scoring and group findings '
+                    'are unavailable.')
 
     # ---- transcript
     with tab_transcript:
-        st.caption('Colour-coded by speaker. Scan this to judge attribution quality.')
-        pick = st.multiselect('Filter speakers', speakers, default=speakers)
-        for u in result['utterances']:
-            if u['speaker'] not in pick:
-                continue
-            color = speaker_color(u['speaker'], speakers)
+        ui.section('Transcript',
+                   'Colour-coded by speaker. Scan this to judge attribution '
+                   'quality.')
+
+        f1, f2 = st.columns([3, 1], gap='large')
+        with f1:
+            pick = st.multiselect('Filter speakers', speakers, default=speakers,
+                                  label_visibility='collapsed',
+                                  placeholder='Filter speakers')
+        with f2:
+            query = st.text_input('Search', label_visibility='collapsed',
+                                  placeholder='Search transcript…')
+
+        rows = [
+            u for u in result['utterances']
+            if u['speaker'] in pick
+            and (not query or query.lower() in u['text'].lower())
+        ]
+        st.caption(f'{len(rows)} of {len(result["utterances"])} utterances')
+
+        if not rows:
+            st.info('No utterances match the current filters.')
+        else:
             st.markdown(
-                f"<div style='border-left:4px solid {color};padding:2px 0 2px 10px;"
-                f"margin-bottom:8px'>"
-                f"<span style='color:{color};font-weight:600'>{u['speaker']}</span>"
-                f"<span style='color:#94a3b8;font-size:0.8em'> "
-                f"[{u['start']:.1f}s – {u['end']:.1f}s]</span><br/>{u['text']}</div>",
+                ''.join(
+                    ui.utterance(u['speaker'], cmap.get(u['speaker'], '#94a3b8'),
+                                 u['start'], u['end'], u['text'])
+                    for u in rows
+                ),
                 unsafe_allow_html=True,
             )
 
@@ -278,47 +353,72 @@ if result:
         if not analysis:
             st.info('Gemini analysis was not run.')
         else:
+            ui.section('Per-speaker breakdown',
+                       'Scores, evidence, and recommended actions.')
             for a in analysis['individuals']:
-                with st.expander(
-                        f"{a['speaker']} — {a.get('speaking_time_sec', 0):.0f}s spoken",
-                        expanded=False):
-                    cols = st.columns(6)
-                    for col, key in zip(cols, SCORE_KEYS):
-                        col.metric(key.replace('_', ' ').title(),
-                                   f"{a.get('scores', {}).get(key, 0)}/10")
-                    st.write(a.get('summary', ''))
+                name = a['speaker']
+                label = f"{name}  ·  {a.get('speaking_time_sec', 0):.0f}s spoken"
+                with st.expander(label, expanded=False):
+                    st.markdown(ui.chip(name, cmap.get(name, '#94a3b8')),
+                                unsafe_allow_html=True)
 
-                    c1, c2 = st.columns(2)
+                    s1, s2 = st.columns([1, 1], gap='large')
+                    with s1:
+                        ui.meters(a.get('scores', {}) or {}, SCORE_KEYS)
+                    with s2:
+                        st.markdown(
+                            ui.prose_card('Summary', a.get('summary', '')),
+                            unsafe_allow_html=True,
+                        )
+
+                    c1, c2 = st.columns(2, gap='medium')
                     with c1:
-                        st.write('**Strengths**')
-                        for s in a.get('strengths', []) or ['—']:
-                            st.write(f'- {s}')
-                        st.write('**Ideas proposed**')
-                        for i in a.get('ideas_proposed', []) or ['—']:
-                            st.write(f'- {i}')
+                        st.markdown(ui.card('Strengths', a.get('strengths', [])),
+                                    unsafe_allow_html=True)
+                        st.markdown(
+                            ui.card('Ideas proposed', a.get('ideas_proposed', [])),
+                            unsafe_allow_html=True)
                     with c2:
-                        st.write('**Improvements**')
-                        for i in a.get('improvements', []) or ['—']:
-                            st.write(f'- {i}')
-                        st.write('**Action items**')
-                        for i in a.get('action_items', []) or ['—']:
-                            st.write(f'- {i}')
-                    st.info(f"**HR recommendation:** {a.get('hr_recommendation', '—')}")
+                        st.markdown(
+                            ui.card('Improvements', a.get('improvements', [])),
+                            unsafe_allow_html=True)
+                        st.markdown(
+                            ui.card('Action items', a.get('action_items', [])),
+                            unsafe_allow_html=True)
 
-    # ---- downloads
+                    st.markdown(
+                        ui.prose_card('HR recommendation',
+                                      a.get('hr_recommendation', '')),
+                        unsafe_allow_html=True,
+                    )
+
+    # ---- reports
     with tab_downloads:
         reports = result.get('reports') or {}
         if not reports:
             st.info('Reports are generated only when Gemini analysis runs.')
         else:
-            st.download_button('📄 Group report (PDF)', reports['group'],
-                               file_name='group_report.pdf', mime='application/pdf')
-            st.download_button('📝 Transcript (PDF)', reports['transcript'],
-                               file_name='transcript.pdf', mime='application/pdf')
-            st.write('**Individual reports**')
-            for speaker, pdf_bytes in reports.get('individual', {}).items():
-                st.download_button(
-                    f'📄 {speaker}', pdf_bytes,
-                    file_name=f"report_{speaker.replace(' ', '_')}.pdf",
-                    mime='application/pdf', key=f'dl_{speaker}',
-                )
+            ui.section('Reports', 'Formatted PDFs, ready to share.')
+            d1, d2 = st.columns(2, gap='medium')
+            with d1:
+                st.download_button('Group report (PDF)', reports['group'],
+                                   file_name='group_report.pdf',
+                                   mime='application/pdf', width='stretch',
+                                   type='primary')
+            with d2:
+                st.download_button('Transcript (PDF)', reports['transcript'],
+                                   file_name='transcript.pdf',
+                                   mime='application/pdf', width='stretch')
+
+            individual = reports.get('individual', {})
+            if individual:
+                ui.section('Individual reports')
+                cols = st.columns(min(3, len(individual)), gap='medium')
+                for i, (speaker, pdf_bytes) in enumerate(individual.items()):
+                    with cols[i % len(cols)]:
+                        st.download_button(
+                            speaker, pdf_bytes,
+                            file_name='report_' + speaker.replace(' ', '_') + '.pdf',
+                            mime='application/pdf', key=f'dl_{speaker}',
+                            width='stretch',
+                        )

@@ -1,9 +1,91 @@
 [server]
 maxUploadSize = 300
 
-[theme]
-primaryColor = "#2563eb"
-base = "light"
-
 [browser]
 gatherUsageStats = false
+
+# ---------------------------------------------------------------- theme
+#
+# Colours come from the validated data-viz reference palette. The categorical
+# slots are ordered, not arbitrary: that order is what keeps adjacent series
+# separable under colour-vision deficiency. Both modes were run through the
+# palette validator (adjacent-pair CVD dE >= 8, normal-vision dE >= 15) and
+# pass. Re-run the validator before changing any of these hexes.
+
+[theme]
+base = "light"
+
+font = "Inter, 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif"
+headingFont = "Inter, 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif"
+codeFont = "'JetBrains Mono', 'Cascadia Code', Consolas, 'Courier New', monospace"
+
+baseFontSize = 15
+baseRadius = "0.55rem"
+buttonRadius = "0.5rem"
+showWidgetBorder = true
+showSidebarBorder = true
+linkUnderline = false
+
+metricValueFontSize = "2rem"
+metricValueFontWeight = 600
+
+backgroundColor = "#fcfcfb"
+secondaryBackgroundColor = "#f4f3f0"
+textColor = "#0b0b0b"
+borderColor = "#e6e4df"
+primaryColor = "#2a78d6"
+linkColor = "#2a78d6"
+codeBackgroundColor = "#f4f3f0"
+codeTextColor = "#1c5cab"
+dataframeHeaderBackgroundColor = "#f4f3f0"
+dataframeBorderColor = "#e6e4df"
+
+chartCategoricalColors = [
+  "#2a78d6", "#eb6834", "#1baf7a", "#eda100",
+  "#e87ba4", "#008300", "#4a3aa7", "#e34948",
+]
+chartSequentialColors = [
+  "#cde2fb", "#b7d3f6", "#9ec5f4", "#86b6ef",
+  "#6da7ec", "#5598e7", "#3987e5", "#2a78d6",
+  "#256abf", "#1c5cab",
+]
+chartDivergingColors = [
+  "#1c5cab", "#3987e5", "#86b6ef", "#cde2fb",
+  "#f0efec",
+  "#f6c9c9", "#e88b8b", "#d03b3b", "#a52222",
+]
+
+[theme.sidebar]
+backgroundColor = "#f7f6f3"
+borderColor = "#e6e4df"
+
+[theme.dark]
+backgroundColor = "#1a1a19"
+secondaryBackgroundColor = "#232322"
+textColor = "#ffffff"
+borderColor = "#383835"
+primaryColor = "#3987e5"
+linkColor = "#86b6ef"
+codeBackgroundColor = "#232322"
+codeTextColor = "#9ec5f4"
+dataframeHeaderBackgroundColor = "#232322"
+dataframeBorderColor = "#383835"
+
+chartCategoricalColors = [
+  "#3987e5", "#d95926", "#199e70", "#c98500",
+  "#d55181", "#008300", "#9085e9", "#e66767",
+]
+chartSequentialColors = [
+  "#0d366b", "#104281", "#184f95", "#1c5cab",
+  "#256abf", "#2a78d6", "#3987e5", "#5598e7",
+  "#6da7ec", "#86b6ef",
+]
+chartDivergingColors = [
+  "#86b6ef", "#5598e7", "#3987e5", "#1c5cab",
+  "#383835",
+  "#a52222", "#d03b3b", "#e88b8b", "#f6c9c9",
+]
+
+[theme.dark.sidebar]
+backgroundColor = "#151514"
+borderColor = "#383835"

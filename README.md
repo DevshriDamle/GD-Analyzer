@@ -72,6 +72,7 @@ Layout
 
 ```
 app.py              Streamlit UI (the only entry point)
+ui.py               design tokens, CSS, and chart builders
 core/
   audio.py          ffmpeg normalisation to mono/16k/PCM16
   diarize.py        pyannote 3.1 → [{speaker, start, end}]
@@ -80,6 +81,30 @@ core/
   analysis.py       one batched Gemini request
   report.py         Platypus PDFs, returned as bytes
   pipeline.py       orchestration, framework-free
+tests/
+  test_render.py    headless render check of every results branch
+.streamlit/
+  config.toml       light + dark theme tokens and chart palettes
+```
+
+Design
+------
+
+Chart colours come from a validated categorical palette, and the **slot order is
+the colour-vision-deficiency safety mechanism, not decoration** — both light and
+dark clear adjacent-pair CVD dE >= 8 and normal-vision dE >= 15. Speakers are
+coloured by identity, so filtering one out never repaints the others. Re-run a
+palette validator before changing any hex in `ui.py` or `.streamlit/config.toml`,
+and never add a 9th slot — fold the tail into "Other" instead.
+
+Light and dark are both defined explicitly; dark is a selected set of steps for
+the dark surface, not an automatic inversion. `ui.mode()` reads the active theme
+so charts pick the matching set.
+
+Run the render check with:
+
+```bash
+.venv/Scripts/python.exe tests/test_render.py
 ```
 
 `core/` has no Streamlit import anywhere, so the pipeline is testable and reusable
