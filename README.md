@@ -57,6 +57,27 @@ from the community-1 repo. A missing acceptance gives 401 (token) or 403 (terms)
 
 Both keys can also be pasted into the app sidebar instead of `.env`.
 
+### Whose keys? (`GD_BYOK`)
+
+The app has two credential modes.
+
+| Mode | When | Behaviour |
+|---|---|---|
+| **Local** | running on your machine | keys are read from `.env` and pre-filled into the sidebar |
+| **Bring-your-own-key** | any hosted deployment | nothing is pre-filled; each visitor supplies their own keys |
+
+Bring-your-own-key turns on automatically when `SPACE_ID` or `SPACE_HOST` is
+present, which Hugging Face sets for you. Force it either way with `GD_BYOK=1`
+or `GD_BYOK=0` — worth running `GD_BYOK=1` locally once to see what visitors get.
+
+In that mode `app.py` **deletes** `GEMINI_API_KEY`, `HF_TOKEN` and friends from
+the process environment at startup. That is not belt-and-braces theatre:
+`core/diarize.py` and `core/analysis.py` both fall back to `os.getenv` when no
+key is passed in, so merely leaving the sidebar blank would still let an
+operator key be picked up silently. Removing the variables makes it impossible.
+Tracebacks are also collapsed to a one-line message when hosted, since a raw
+trace can carry request URLs and argument values.
+
 Input modes
 -----------
 
@@ -83,6 +104,7 @@ core/
   pipeline.py       orchestration, framework-free
 tests/
   test_render.py    headless render check of every results branch
+  test_byok.py      credential isolation: operator keys never leak
 .streamlit/
   config.toml       light + dark theme tokens and chart palettes
 ```
@@ -101,10 +123,11 @@ Light and dark are both defined explicitly; dark is a selected set of steps for
 the dark surface, not an automatic inversion. `ui.mode()` reads the active theme
 so charts pick the matching set.
 
-Run the render check with:
+Run the checks with:
 
 ```bash
-.venv/Scripts/python.exe tests/test_render.py
+.venv/Scripts/python.exe tests/test_render.py   # every results branch renders
+.venv/Scripts/python.exe tests/test_byok.py     # operator keys never leak
 ```
 
 `core/` has no Streamlit import anywhere, so the pipeline is testable and reusable
@@ -136,8 +159,15 @@ Deployment (Hugging Face Spaces, free)
 
 1. Create a Space → SDK **Streamlit**, hardware **CPU basic** (2 vCPU / 16 GB).
 2. Push this repo.
-3. Add `GEMINI_API_KEY` and `HF_TOKEN` under *Settings → Secrets*.
+3. **Do not add `GEMINI_API_KEY` or `HF_TOKEN` as Space secrets.** The Space runs
+   in bring-your-own-key mode, so visitors supply their own. Setting them would
+   spend your quota on strangers' traffic — and the app deletes them at startup
+   anyway, so they would simply not work.
 4. `packages.txt` installs ffmpeg; `requirements.txt` pins CPU-only torch.
+
+`.env` is gitignored, so your local keys are not part of what gets pushed.
+Verify with `git ls-files | grep env` before the first push — it should list
+`.env.example` and nothing else.
 
 Streamlit Community Cloud is **not** viable — its ~1 GB memory ceiling cannot hold
 torch + whisper + pyannote.

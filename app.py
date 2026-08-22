@@ -20,6 +20,43 @@ from core.diarize import DiarizationAuthError
 
 load_dotenv()
 
+
+def _flag(name: str) -> bool | None:
+    raw = (os.getenv(name) or '').strip().lower()
+    if raw in {'1', 'true', 'yes', 'on'}:
+        return True
+    if raw in {'0', 'false', 'no', 'off'}:
+        return False
+    return None
+
+
+def _byok_mode() -> bool:
+    """Whether each visitor must supply their own credentials.
+
+    On a shared deployment the operator's own keys must never be used or shown:
+    they would be spent on strangers' traffic, and pre-filling a password field
+    ships the secret to the browser. So bring-your-own-key is the default on any
+    hosted runtime, and only local runs fall back to `.env` for convenience.
+    `GD_BYOK` overrides in either direction.
+    """
+    explicit = _flag('GD_BYOK')
+    if explicit is not None:
+        return explicit
+    return bool(os.getenv('SPACE_ID') or os.getenv('SPACE_HOST'))
+
+
+BYOK = _byok_mode()
+
+if BYOK:
+    # Defence in depth. core/diarize.py and core/analysis.py each fall back to
+    # os.getenv when no key is passed in, so hiding the sidebar values would not
+    # be enough on its own — an operator key set as a Space secret would still
+    # be picked up silently. Removing them from the environment makes that
+    # fallback impossible rather than merely unused.
+    for _leak in ('GEMINI_API_KEY', 'HF_TOKEN', 'HUGGINGFACE_TOKEN',
+                  'HUGGING_FACE_HUB_TOKEN', 'HF_API_TOKEN'):
+        os.environ.pop(_leak, None)
+
 st.set_page_config(
     page_title='GD Analyzer',
     page_icon='🎙️',
@@ -39,8 +76,16 @@ def get_whisper(model_size: str, compute_type: str):
 
 
 @st.cache_resource(show_spinner=False)
-def get_diarizer(hf_token: str):
-    return diarize.load_pipeline(hf_token)
+def get_diarizer(_hf_token: str, pipeline_name: str = diarize.PIPELINE_NAME):
+    """Cached on the pipeline name, not the token.
+
+    `st.cache_resource` is process-wide, shared by every visitor. The loaded
+    pipeline is identical whoever fetched it — the token only authorises the
+    download — so keying on the token would put visitor credentials into a
+    shared cache key and hold one copy of a ~250 MB model per distinct token.
+    The leading underscore is what tells Streamlit not to hash that argument.
+    """
+    return diarize.load_pipeline(_hf_token)
 
 
 def fmt_duration(seconds: float) -> str:
@@ -53,29 +98,49 @@ def fmt_duration(seconds: float) -> str:
 with st.sidebar:
     st.markdown('#### Configuration')
 
-    with st.expander('Credentials', expanded=False):
+    with st.expander('Credentials', expanded=BYOK):
+        if BYOK:
+            st.caption(
+                'This app runs on **your own** API keys. They are used only to '
+                'process this session\'s recording, are never written to disk, '
+                'logged, or shared, and are gone when you close the tab.'
+            )
+
         gemini_key = st.text_input(
             'Gemini API key',
-            value=os.getenv('GEMINI_API_KEY', ''),
+            value='' if BYOK else os.getenv('GEMINI_API_KEY', ''),
             type='password',
-            help='Free key from Google AI Studio. Read from .env if set.',
+            placeholder='AIza…' if BYOK else None,
+            help='Free key from Google AI Studio: '
+                 'https://aistudio.google.com/app/apikey',
         )
         hf_token = st.text_input(
             'Hugging Face token',
-            value=os.getenv('HF_TOKEN', ''),
+            value='' if BYOK else os.getenv('HF_TOKEN', ''),
             type='password',
-            help='Needed for pyannote diarization. You must also accept the terms '
-                 'for pyannote/segmentation-3.0, speaker-diarization-3.1 and '
-                 'speaker-diarization-community-1.',
+            placeholder='hf_…' if BYOK else None,
+            help='Read token from https://huggingface.co/settings/tokens. '
+                 'Needed only for diarization.',
         )
 
-    loaded = []
-    if os.getenv('GEMINI_API_KEY'):
-        loaded.append('Gemini')
-    if os.getenv('HF_TOKEN'):
-        loaded.append('Hugging Face')
-    if loaded:
-        st.caption('Loaded from .env: ' + ', '.join(loaded))
+        if BYOK:
+            st.caption(
+                'The diarization models are gated. With the **same** account as '
+                'your token, accept the terms on all three:\n\n'
+                '- [segmentation-3.0](https://huggingface.co/pyannote/segmentation-3.0)\n'
+                '- [speaker-diarization-3.1](https://huggingface.co/pyannote/speaker-diarization-3.1)\n'
+                '- [speaker-diarization-community-1](https://huggingface.co/pyannote/speaker-diarization-community-1)\n\n'
+                'No token is needed if you upload one file per speaker.'
+            )
+
+    if not BYOK:
+        loaded = []
+        if os.getenv('GEMINI_API_KEY'):
+            loaded.append('Gemini')
+        if os.getenv('HF_TOKEN'):
+            loaded.append('Hugging Face')
+        if loaded:
+            st.caption('Loaded from .env: ' + ', '.join(loaded))
 
     st.divider()
     st.markdown('###### Transcription')
@@ -106,6 +171,15 @@ ui.hero(
     'per-speaker HR scoring, and downloadable PDF reports.',
     eyebrow='Speech analytics',
 )
+
+if BYOK:
+    st.info(
+        'This is a **bring-your-own-key** deployment: add your own Gemini API '
+        'key (and a Hugging Face token, for single-file diarization) under '
+        '**Credentials** in the sidebar. Keys are used for your session only — '
+        'never stored or shared.',
+        icon=':material/key:',
+    )
 
 col_left, col_right = st.columns([2, 1], gap='large')
 
@@ -145,12 +219,13 @@ if start:
 
     if needs_diarization and not hf_token:
         st.error('A single group recording needs diarization, which requires a '
-                 'Hugging Face token. Add one in the sidebar, or upload one file '
-                 'per speaker instead.')
+                 'Hugging Face token. Add yours under **Credentials** in the '
+                 'sidebar, or upload one file per speaker instead — that route '
+                 'needs no token.')
         st.stop()
     if run_analysis and not gemini_key:
-        st.error('Add a Gemini API key in the sidebar, or uncheck '
-                 '"Run Gemini analysis".')
+        st.error('Add your Gemini API key under **Credentials** in the sidebar, '
+                 'or uncheck "Run Gemini analysis" to transcribe only.')
         st.stop()
 
     work_dir = tempfile.mkdtemp(prefix='gd_')
@@ -196,7 +271,13 @@ if start:
         st.error(f'Gemini analysis failed.\n\n{e}')
         st.stop()
     except Exception as e:
-        st.exception(e)
+        # A raw traceback can carry request URLs and argument values, which is
+        # a poor thing to render into a stranger's browser on a shared host.
+        # Locally the full trace is far more useful than a tidy message.
+        if BYOK:
+            st.error(f'Processing failed: {type(e).__name__}: {e}')
+        else:
+            st.exception(e)
         st.stop()
     finally:
         progress.empty()
