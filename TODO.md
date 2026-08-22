@@ -1,8 +1,18 @@
-- [x] Change GEMINI_MODEL from 'gemini-2.0-flash' to 'gemini-1.5-flash'
-- [x] Reduce REQUEST_DELAY from 15.0 to 5.0 seconds
-- [x] Reduce BASE_BACKOFF from 30.0 to 10.0 seconds
-- [x] Reduce MAX_BACKOFF from 300.0 to 60.0 seconds
-- [x] Reduce MAX_RETRIES from 10 to 5
-- [x] Remove dummy fallback data generation when GEMINI_API_KEY is not set, to ensure analysis is always from Gemini
-- [x] Fix dotenv loading to load from backend/.env
-- [x] Test the API call to verify Gemini is responding (shows API key not set - user needs to set valid key in backend/.env)
+# GD Analyzer — status
+
+## Done
+- ✅ Migrated off React + FastAPI onto Streamlit (`streamlit-migration` branch).
+- ✅ Word-level speaker attribution (pyannote 3.1 → faster-whisper → per-word overlap).
+- ✅ Verified end to end on a 4-speaker GD: 972 words, 0 unattributed.
+- ✅ Legacy `backend/` and `frontend/` removed (still on `main` and in git history).
+- ✅ Keys consolidated into the gitignored root `.env`.
+
+## Next
+1. Local end-to-end test of the Streamlit app before any deploy.
+2. Deploy to Hugging Face Spaces (CPU basic); set `GEMINI_API_KEY` + `HF_TOKEN` as Space secrets.
+3. Rotate the HF token — it was pasted in plaintext chat.
+4. Delete the old Gemini key in AI Studio — it is public in git history on `origin/main`.
+
+## Deferred
+- ECAPA speaker enrollment for real names (blind `Speaker 1..N` for now).
+- Hand-labeled clip for a measurable DER.

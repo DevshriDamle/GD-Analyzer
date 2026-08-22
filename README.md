@@ -1,3 +1,14 @@
+---
+title: GD Analyzer
+emoji: 🎙️
+colorFrom: blue
+colorTo: indigo
+sdk: streamlit
+app_file: app.py
+pinned: false
+short_description: Speaker-attributed GD transcripts with per-speaker HR scoring
+---
+
 GD Analyzer (Streamlit)
 =======================
 
@@ -36,10 +47,13 @@ Requires `ffmpeg` on PATH.
 | `HF_TOKEN` | Diarization | [HF tokens](https://huggingface.co/settings/tokens) |
 
 `pyannote/speaker-diarization-3.1` is **gated**. Besides the token you must accept
-the terms on both model pages, or the download returns 401:
+the terms on **three** model pages, not the two usually documented -- pyannote.audio
+4.x builds even the 3.1 pipeline with 4.x internals, so it also pulls PLDA weights
+from the community-1 repo. A missing acceptance gives 401 (token) or 403 (terms):
 
 - https://huggingface.co/pyannote/segmentation-3.0
 - https://huggingface.co/pyannote/speaker-diarization-3.1
+- https://huggingface.co/pyannote/speaker-diarization-community-1
 
 Both keys can also be pasted into the app sidebar instead of `.env`.
 
@@ -66,8 +80,6 @@ core/
   analysis.py       one batched Gemini request
   report.py         Platypus PDFs, returned as bytes
   pipeline.py       orchestration, framework-free
-backend/            legacy FastAPI stack (superseded; see git history on main)
-frontend/           legacy React stack (superseded)
 ```
 
 `core/` has no Streamlit import anywhere, so the pipeline is testable and reusable

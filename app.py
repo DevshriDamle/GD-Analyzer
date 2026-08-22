@@ -17,8 +17,6 @@ from core.analysis import AnalysisError
 from core.diarize import DiarizationAuthError
 
 load_dotenv()
-# Fall back to the legacy location so an existing backend/.env keeps working.
-load_dotenv(Path(__file__).parent / 'backend' / '.env', override=False)
 
 st.set_page_config(page_title='GD Analyzer', page_icon='🎙️', layout='wide')
 
