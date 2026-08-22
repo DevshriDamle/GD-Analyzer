@@ -1,0 +1,13 @@
+# Shell scripts must keep LF even when checked out on Windows: a CRLF line
+# ending turns the shebang into "/usr/bin/env bash\r", which fails with a
+# "bad interpreter" error on macOS and Linux.
+*.sh text eol=lf
+
+# Batch files are the mirror image — cmd.exe wants CRLF.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Keep Python and config normalised in the repo, native on checkout.
+*.py text
+*.toml text
+*.md text

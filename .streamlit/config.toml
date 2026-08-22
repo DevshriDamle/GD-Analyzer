@@ -49,10 +49,12 @@ chartSequentialColors = [
   "#6da7ec", "#5598e7", "#3987e5", "#2a78d6",
   "#256abf", "#1c5cab",
 ]
+# Streamlit requires exactly 10 values here. With an even count there is no
+# discrete midpoint slot, so the neutral is carried by the two lightest inner
+# steps rather than an explicit gray.
 chartDivergingColors = [
-  "#1c5cab", "#3987e5", "#86b6ef", "#cde2fb",
-  "#f0efec",
-  "#f6c9c9", "#e88b8b", "#d03b3b", "#a52222",
+  "#0d366b", "#1c5cab", "#2a78d6", "#6da7ec", "#cde2fb",
+  "#f7d6d6", "#e88b8b", "#d03b3b", "#a52222", "#6e1616",
 ]
 
 [theme.sidebar]
@@ -81,9 +83,8 @@ chartSequentialColors = [
   "#6da7ec", "#86b6ef",
 ]
 chartDivergingColors = [
-  "#86b6ef", "#5598e7", "#3987e5", "#1c5cab",
-  "#383835",
-  "#a52222", "#d03b3b", "#e88b8b", "#f6c9c9",
+  "#cde2fb", "#86b6ef", "#3987e5", "#2a78d6", "#1c5cab",
+  "#8c1c1c", "#a52222", "#d03b3b", "#e88b8b", "#f7d6d6",
 ]
 
 [theme.dark.sidebar]
