@@ -1,3 +1,14 @@
+---
+title: GD Analyzer
+emoji: 🎙️
+colorFrom: blue
+colorTo: indigo
+sdk: streamlit
+app_file: app.py
+pinned: false
+short_description: Speaker-attributed GD transcripts with per-speaker HR scoring
+---
+
 GD Analyzer (Streamlit)
 =======================
 
@@ -14,51 +25,19 @@ Each transcribed **word** is assigned to the diarization turn it overlaps most,
 and consecutive same-speaker words are then merged back into utterances. The
 previous implementation attributed whole ASR segments, which routinely spanned a
 speaker change and handed the entire block to one person.
-
-Quickstart
-----------
-
-**Windows** — double-click `run.cmd`, or from a terminal:
-
-```cmd
-run.cmd
-```
-
-**macOS / Linux**
-
-```bash
-./run.sh
-```
-
-That creates the virtualenv, installs everything, and opens the app at
-<http://localhost:8501>. Re-running it later skips straight to launching.
-
-### Prerequisites
-
-| | Why | Install |
-|---|---|---|
-| **Python 3.10–3.12** | runs the app | <https://www.python.org/downloads/> — tick *Add python.exe to PATH* |
-| **ffmpeg** | decodes every upload | Windows `winget install Gyan.FFmpeg` · macOS `brew install ffmpeg` · Debian/Ubuntu `sudo apt install ffmpeg` |
-
-The launcher checks both and tells you which is missing. After installing either
-one, open a **new** terminal so the PATH change takes effect.
-
-First run downloads ~500 MB of Python packages, then ~250 MB of models the first
-time you analyse something. Both are cached; later runs start in seconds.
-
-<details>
-<summary>Manual setup, if you would rather not use the script</summary>
+`
+Setup
+-----
 
 ```bash
 python -m venv .venv
 .venv/Scripts/activate          # Windows
-source .venv/bin/activate       # macOS / Linux
 pip install -r requirements.txt
-cp .env.example .env            # optional — you can use the sidebar instead
+cp .env.example .env            # then fill in the two keys
 streamlit run app.py
 ```
 
-</details>
+Requires `ffmpeg` on PATH.
 
 ### Keys
 
@@ -113,7 +92,6 @@ Layout
 ------
 
 ```
-run.cmd / run.sh    one-command launcher (setup + start)
 app.py              Streamlit UI (the only entry point)
 ui.py               design tokens, CSS, and chart builders
 core/
@@ -176,26 +154,20 @@ First run additionally downloads ~250 MB of models and takes ~12 s to build the
 pipeline. Models are cached via `@st.cache_resource`, so later runs in the same
 session skip loading entirely.
 
-Hosting it (optional)
----------------------
+Deployment (Hugging Face Spaces, free)
+--------------------------------------
 
-**This is built to run locally, and that is the recommended way to use it.** The
-app needs ~2–3 GB of RAM and occupies a CPU for minutes per recording, which is
-precisely the workload free hosting tiers exclude. Your own machine is also
-several times faster than any free tier, and since every user brings their own
-API keys, there is little a shared deployment adds.
+1. Create a Space → SDK **Streamlit**, hardware **CPU basic** (2 vCPU / 16 GB).
+2. Push this repo.
+3. **Do not add `GEMINI_API_KEY` or `HF_TOKEN` as Space secrets.** The Space runs
+   in bring-your-own-key mode, so visitors supply their own. Setting them would
+   spend your quota on strangers' traffic — and the app deletes them at startup
+   anyway, so they would simply not work.
+4. `packages.txt` installs ffmpeg; `requirements.txt` pins CPU-only torch.
 
-If you do want a public URL, the landscape as of August 2026:
+`.env` is gitignored, so your local keys are not part of what gets pushed.
+Verify with `git ls-files | grep env` before the first push — it should list
+`.env.example` and nothing else.
 
-| Option | Cost | Notes |
-|---|---|---|
-| **Hugging Face Spaces** | $9/mo | Streamlit was [deprecated as an SDK](https://huggingface.co/docs/hub/en/spaces-changelog) on 2025-04-30 — use the Docker template. Gradio and Docker Spaces now require PRO |
-| **HF ZeroGPU** | Free (2 Spaces) | Gradio SDK only, so the UI would need rewriting; visitors get 5 min GPU/day |
-| **Oracle Cloud Always Free** | Free | 4 ARM cores / 24 GB RAM, always on — comfortably fits. You manage the VM |
-| **Google Cloud Run** | Free tier | Docker; bake the models into the image or cold starts hurt |
-| **Streamlit Community Cloud** | Free | **Not viable** — the ~1 GB ceiling cannot hold torch + whisper + pyannote |
-
-Whatever you pick, `GD_BYOK` turns on automatically on Hugging Face and can be
-forced anywhere with `GD_BYOK=1`, so a hosted instance never runs on your keys.
-`.env` is gitignored; verify with `git ls-files | grep env` before pushing —
-it should list `.env.example` and nothing else.
+Streamlit Community Cloud is **not** viable — its ~1 GB memory ceiling cannot hold
+torch + whisper + pyannote.
